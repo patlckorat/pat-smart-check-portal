@@ -124,7 +124,7 @@
       const box=make('article');
       box.append(make('strong',[teacher?p.name:'',p.work_date,p.day_type==='OFF'?'วันหยุด':p.start_time+'–'+p.end_time].filter(Boolean).join(' · ')),make('p',[names[p.status],p.store||p.store_id,p.room||p.class_id,p.center,p.check_in?'เข้า '+time(p.check_in):'',p.check_out?'ออก '+time(p.check_out):'',p.reason,p.note].filter(Boolean).join(' · ')));
       if(teacher) {
-        const [label,check]=field('เลือกวันนี้','checkbox'); choices.push([check,p]); box.append(label,button('อนุมัติวันนี้',()=>review([p],'APPROVED','')),button('ปฏิเสธ',async()=>{const note=prompt('เหตุผลที่ปฏิเสธ'); if(note) await review([p],'REJECTED',note);}));
+        const [label,check]=field('เลือกวันนี้','checkbox'); choices.push([check,p]); box.append(label,button('อนุมัติวันนี้',()=>review([p],'APPROVED','')),button('ปฏิเสธ',()=>openReject(p)));
       } else if(p.status==='PENDING') {
         if(!p.check_in) box.append(button('แก้ไขคำขอ',()=>edit(p.work_date)));
         if(p.day_type==='WORK' && !p.check_out) box.append(button(p.check_in?'เช็คเอาต์เลิกงาน':'เช็คอินเข้างาน',async()=>{const stamp=await punch(p,p.check_in?'OUT':'IN');message.textContent='ลงเวลาสำเร็จ '+stamp+' · กะรอครูอนุมัติ';await load();}));
@@ -133,6 +133,27 @@
     }
     if(teacher && choices.length) list.prepend(button('อนุมัติวันที่เลือก',async()=>{const rows=choices.filter(([c])=>c.checked).map(([,p])=>p);if(rows.length)await review(rows,'APPROVED','');}));
     if(!list.children.length) list.append(make('p','ไม่มีคำขอในรายการนี้'));
+  }
+  function openReject(proposal) {
+    const dialog=document.createElement('dialog');
+    dialog.className='proposal-reject-dialog';
+    const form=make('form'); form.method='dialog';
+    const title=make('h2','ปฏิเสธคำขอเสนอกะ');
+    const summary=make('p',[proposal.name,proposal.work_date,proposal.start_time+'–'+proposal.end_time].filter(Boolean).join(' · '));
+    const label=make('label','เหตุผลที่ปฏิเสธ');
+    const input=make('textarea'); input.required=true; input.rows=4; input.maxLength=500;
+    input.placeholder='ระบุเหตุผลเพื่อให้นักเรียนทราบและแก้ไขคำขอได้';
+    label.append(input);
+    const cancel=button('กลับไปตรวจสอบ',()=>dialog.close()); cancel.type='button';
+    const submit=button('ยืนยันปฏิเสธ',async()=>{
+      const note=input.value.trim();
+      if(note.length<3){input.setCustomValidity('กรุณาระบุเหตุผลอย่างน้อย 3 ตัวอักษร');input.reportValidity();return;}
+      submit.disabled=true;
+      try {await review([proposal],'REJECTED',note);dialog.close();}
+      catch(e){submit.disabled=false;message.textContent=e.message||'ปฏิเสธคำขอไม่สำเร็จ';}
+    }); submit.type='button';
+    form.append(title,summary,label,cancel,submit); dialog.append(form); document.body.append(dialog);
+    dialog.addEventListener('close',()=>dialog.remove(),{once:true}); dialog.showModal(); input.focus();
   }
   const visible=teacher?host:byId('studentActions');
   async function sync() {
